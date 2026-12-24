@@ -8,3 +8,6 @@ Private Finanzübersicht. Vercel hostet den Browser-Client und einen Same-Origin
 2. Supabase: `supabase/migrations` anwenden; die Edge Function `myfinance` mit eigenen Auth-Prüfungen deployen (`verify_jwt=false`, damit der serverseitige Cron und einmalige verschlüsselte Transfer funktionieren). Die service-role-only RPCs verwenden ausschließlich feste SQL-Abfragen; Rohdaten sind nicht öffentlich exponiert.
 3. Auth: Eigentümer registriert sich selbst über die Website, bestätigt E-Mail und richtet TOTP ein. Kein Passwort im Repository oder im Chat.
 4. Cron: zweimal UTC 05/06 Uhr aufrufen, serverseitig nur um 07 Uhr Europe/Berlin ausführen (Sommer-/Winterzeit). Einmal pro Tag durch atomaren Archivstatus begrenzt. Bestehende Bankfreigaben und manuelle Zuordnungen bleiben erhalten. Bei neuen Freigaben muss die Produktions-Callback-URL in Enable Banking hinterlegt sein.
+
+### App releases
+Set the same increasing version identifier in `public/app.js` (`APP_VERSION`) and `public/version.json` for every production deployment. The dashboard checks the no-cache manifest on startup, every two minutes while visible, on return to the tab, and manually. Updates are user-triggered; open operations must finish and the existing archive/local snapshot is saved before reloading.

@@ -14,7 +14,7 @@ test('relative deadline, manual date override, legacy dates and reminder thresho
 });
 test('the dashboard retains deadlines for contracts outside the current month',()=>{
  run(`st.tx=[makeTx('2026-10-10','Testanbieter',-10,'','', '', 'Haspa')]; let testKey=baseGroupKey(st.tx[0]); st.records[testKey]={contract:'yes',end:'2027-02-28',notice:'2026-12-31',customerNumber:'C-123',contractNumber:'V-456'}; st.year='2026';st.period='12';`);
- assert.equal(run('groups().length'),0);assert.equal(run(`deadlineItems('2026-12-24').length`),1);assert.equal(run(`deadlineItems('2026-12-24')[0].urgent`),true);assert.match(run('deadlineCard()'),/Testanbieter/);assert.equal(run('getGroup(testKey).r.customerNumber'),'C-123');assert.match(run('dashboard()'),/Kündigungsfristen & Vertragsende/);
+ assert.equal(run('groups().length'),0);assert.equal(run(`deadlineItems('2026-12-24').length`),1);assert.equal(run(`deadlineItems('2026-12-24')[0].urgent`),true);assert.match(run('deadlineCard()'),/Testanbieter/);assert.equal(run('getGroup(testKey).r.customerNumber'),'C-123');assert.doesNotMatch(run('dashboard()'),/Kündigungsfristen & Vertragsende/);assert.match(run('contractPage()'),/Kündigungsfristen & Vertragsende/);run(`st.dashboardLayout=dashboardLayoutFromVisible(DASHBOARD_IDS)`);assert.match(run('dashboard()'),/Kündigungsfristen & Vertragsende/);
  run(`st.records[testKey].ended=true`);assert.equal(run(`deadlineItems('2026-12-24').length`),0);run(`st.records[testKey].ended=false`);
 });
 test('vault encrypts URL, username and password and requires the separate passphrase',async()=>{

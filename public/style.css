@@ -78,3 +78,27 @@ button.category-link{width:100%;border:0;border-bottom:1px solid var(--line);bac
 /* Upcoming contract deadlines, independent of dashboard period filters */
 .deadline-card{margin:0 0 17px}.deadline-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:14px 0;border-top:1px solid var(--line)}.deadline-info{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}.deadline-line{font-size:.875rem;line-height:1.55}.deadline-actions{display:flex;justify-content:flex-end;align-items:center;gap:7px;flex-wrap:wrap;flex-shrink:0}.deadline-preview{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:.9rem;line-height:1.5}.deadline-card .card-header{flex-wrap:wrap}.deadline-actions .btn{min-height:38px}@media(max-width:600px){.deadline-row{flex-direction:column;gap:8px}.deadline-actions{justify-content:flex-start;flex-shrink:1}.deadline-row .btn{min-height:42px}}
 .daily-sync-card{margin:0 0 17px}.daily-sync-card b{display:flex;align-items:center;gap:8px}.daily-sync-card b svg{width:20px;height:20px;color:var(--accent)}.daily-sync-card .row{flex-wrap:wrap}.daily-sync-card .sub{margin-top:5px}
+
+/* Personal dashboard: independent tiles with no empty grid columns. */
+.dashboard-actions{justify-content:flex-end}
+.dashboard-kpis{grid-template-columns:repeat(var(--dashboard-kpi-columns,4),minmax(0,1fr))}
+.main-grid.dashboard-single{grid-template-columns:minmax(0,1fr)}
+.dashboard-layout-form{display:grid;gap:15px}
+.dashboard-layout-group{min-width:0;margin:0;padding:4px 13px 10px;border:1px solid var(--line);border-radius:11px}
+.dashboard-layout-group legend{font-weight:700;color:var(--ink);padding:0 6px}
+.dashboard-choice{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 2px;font-size:15px;cursor:pointer}
+.dashboard-choice+.dashboard-choice{border-top:1px solid var(--line)}
+.dashboard-choice input{appearance:auto;accent-color:var(--accent);width:20px;height:20px;flex:none;margin:0;cursor:pointer}
+.dashboard-choice input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.dashboard-layout-footer{justify-content:flex-end;position:sticky;bottom:-1px;background:var(--white);padding:11px 0 3px;border-top:1px solid var(--line)}
+.dashboard-empty{text-align:center;padding:30px 18px}
+.dashboard-empty p{color:var(--muted);margin:8px 0 15px}
+@media(max-width:1050px){.dashboard-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-kpis:has(> :only-child){grid-template-columns:minmax(0,1fr)}}
+@media(max-width:680px){.dashboard-actions{justify-content:flex-start;width:100%}.dashboard-layout-footer{justify-content:stretch}.dashboard-layout-footer .btn{flex:1}.dashboard-presets .btn{min-height:44px;white-space:normal}}
+.release-info{margin:0 0 12px}
+.release-current{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+.release-check{border:0;background:transparent;color:var(--accent-dark);padding:4px 0;font:inherit;font-weight:650;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.release-check:disabled{opacity:.6;cursor:default}
+.release-available{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 15px;border:1px solid #cfe7dd;background:var(--mint);border-radius:11px}
+.release-available b{font-size:15px}.release-available .sub{margin-top:3px}
+@media(max-width:600px){.release-current{justify-content:flex-start}.release-available{align-items:flex-start;flex-direction:column}.release-available .btn{width:100%}}

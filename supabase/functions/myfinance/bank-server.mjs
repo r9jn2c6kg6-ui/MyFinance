@@ -63,6 +63,16 @@ async function readArchive(env,user){
  if(parts.length){const chunks=await Promise.all(parts.map(x=>unseal(env,user,'archive:'+head.revision+':'+x.part,x.sealed)));try{snapshot=validateArchive(JSON.parse(chunks.join('')))}catch{fail('Das Archiv konnte nicht gelesen werden. Es wird nicht überschrieben.',503)}}
  return {revision:head.revision,updatedAt:head.updated_at,snapshot};
 }
+// Preserve the newest cockpit choice even when an older device or background task saves the archive.
+const DASHBOARD_KEYS=['income','expenses','surplus','cashflow','categories','analysis','recent','contractCosts','deadlines','contractOpen','bankStatus','dailySync','archive','transfers'];
+function validDashboardPreference(v){
+ if(!v||!Array.isArray(v.hidden)||!Number.isSafeInteger(v.updatedAt)||v.updatedAt<0)return null;
+ return {hidden:DASHBOARD_KEYS.filter(id=>v.hidden.includes(id)),updatedAt:v.updatedAt};
+}
+export function mergeDashboardPreference(oldValue,newValue){
+ const old=validDashboardPreference(oldValue),next=validDashboardPreference(newValue);
+ return next&&(!old||next.updatedAt>old.updatedAt)?next:old;
+}
 async function saveArchive(env,user,expected,snapshot,clear=false){
  const current=await readArchive(env,user);
  if(expected!==current.revision)fail('Das Archiv wurde in einem anderen Fenster geändert. Bitte neu laden.',409);
@@ -76,6 +86,8 @@ async function saveArchive(env,user,expected,snapshot,clear=false){
    newState.customCategories=[...categories.values()];const subs=new Map();for(const c of [...(Array.isArray(old.subCategories)?old.subCategories:[]),...(Array.isArray(newState.subCategories)?newState.subCategories:[])])if(c&&typeof c.parent==='string'&&typeof c.name==='string')subs.set(JSON.stringify([c.parent,c.name.toLocaleLowerCase('de-DE')]),c);newState.subCategories=[...subs.values()];const records={...old.records};for(const [k,v] of Object.entries(newState.records)){if(!records[k]||Number(v?.updatedAt||0)>=Number(records[k]?.updatedAt||0))records[k]={...records[k],...v}}newState.records=records;
    const coverage=new Map();for(const c of [...old.coverage,...newState.coverage])coverage.set(JSON.stringify([c.source,c.from,c.to,!!c.partial]),c);newState.coverage=[...coverage.values()];
   }
+  const layout=mergeDashboardPreference(current.snapshot?.state?.dashboardLayout,snapshot.state.dashboardLayout);
+  if(layout)snapshot.state.dashboardLayout=layout;else delete snapshot.state.dashboardLayout;
   snapshot.bank={...(snapshot.bank||{}),autoSync:newestAutoStatus(current.snapshot?.bank?.autoSync,snapshot.bank?.autoSync)};
   validateArchive(snapshot);
  }
