@@ -95,10 +95,22 @@ async function readArchive(env,user){
  return {revision:head.revision,updatedAt:head.updated_at,snapshot};
 }
 // Preserve the newest cockpit choice even when an older device or background task saves the archive.
-const DASHBOARD_KEYS=['income','expenses','surplus','cashflow','categories','analysis','recent','contractCosts','deadlines','contractOpen','bankStatus','dailySync','archive','transfers'];
+function normalizeReportLayout(value){
+ const valid=value&&Array.isArray(value.views)&&Number.isSafeInteger(value.updatedAt)&&value.updatedAt>=0;
+ if(!valid)return {views:[{id:'overview',title:'Einnahmen & Ausgaben',group:'month',type:'bar',series:[{metric:'in',category:'all',sub:'all',source:'all'},{metric:'out',category:'all',sub:'all',source:'all'}]}],updatedAt:0};
+ const str=(v,max,fallback)=>typeof v==='string'&&v.trim()&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v)?v:fallback,seen=new Set(),views=[];
+ for(const raw of value.views.slice(0,6)){if(!raw||typeof raw!=='object')continue;const id=str(raw.id,80,'');if(!id||seen.has(id))continue;const group=['month','category','subcategory','account','total'].includes(raw.group)?raw.group:'month';const type=raw.type==='table'?'table':raw.type==='line'&&group==='month'?'line':'bar';
+ const series=(Array.isArray(raw.series)?raw.series:[]).slice(0,3).filter(s=>s&&['in','out','net'].includes(s.metric)).map(s=>({metric:s.metric,category:str(s.category,100,'all'),sub:str(s.sub,250,'all'),source:str(s.source,300,'all')}));
+ if(!series.length)continue;seen.add(id);views.push({id,title:str(raw.title,80,'Meine Auswertung'),group,type,series})}
+ return {views,updatedAt:value.updatedAt};
+}
+function newestReportLayout(a,b){const x=normalizeReportLayout(a),y=normalizeReportLayout(b);return y.updatedAt>x.updatedAt?y:x}
+
+export {normalizeReportLayout,newestReportLayout};
+const DASHBOARD_KEYS=['income','expenses','surplus','reports','cashflow','categories','analysis','recent','obligations','contractCosts','deadlines','contractOpen','bankStatus','dailySync','archive','transfers'];
 function validDashboardPreference(v){
  if(!v||!Array.isArray(v.hidden)||!Number.isSafeInteger(v.updatedAt)||v.updatedAt<0)return null;
- return {hidden:DASHBOARD_KEYS.filter(id=>v.hidden.includes(id)),updatedAt:v.updatedAt};
+ return {hidden:DASHBOARD_KEYS.filter(id=>v.hidden.includes(id)),updatedAt:v.updatedAt,...(v.layoutVersion===2?{layoutVersion:2}:{})};
 }
 export function mergeDashboardPreference(oldValue,newValue){
  const old=validDashboardPreference(oldValue),next=validDashboardPreference(newValue);
@@ -128,6 +140,7 @@ async function saveArchive(env,user,expected,snapshot,clear=false){
   snapshot.state.categoryRules=mergeCategoryRules(current.snapshot?.state?.categoryRules,snapshot.state.categoryRules);
   const layout=mergeDashboardPreference(current.snapshot?.state?.dashboardLayout,snapshot.state.dashboardLayout);
   if(layout)snapshot.state.dashboardLayout=layout;else delete snapshot.state.dashboardLayout;
+  snapshot.state.reportLayout=newestReportLayout(current.snapshot?.state?.reportLayout,snapshot.state.reportLayout);
   snapshot.bank={...mergeManualSyncStatus(current.snapshot?.bank,snapshot.bank),autoSync:newestAutoStatus(current.snapshot?.bank?.autoSync,snapshot.bank?.autoSync)};
   validateArchive(snapshot);
  }
