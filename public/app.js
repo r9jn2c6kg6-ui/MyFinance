@@ -1,6 +1,6 @@
 'use strict';
 // Keep this identifier and public/version.json in sync for every production release.
-const APP_VERSION='2026.12.24.4';
+const APP_VERSION='2026.12.24.5';
 let availableRelease=null,releaseCheckRunning=false,releaseUpdating=false;
 function versionParts(v){return typeof v==='string'&&/^\d{1,4}(?:\.\d{1,4}){2,3}$/.test(v)?v.split('.').map(Number):null}
 function isNewerVersion(candidate,current=APP_VERSION){
@@ -711,6 +711,9 @@ document.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.targ
 // The iOS in-app browser may ignore external navigation after an asynchronous
 // request. Give the user a real link, activated by a fresh intentional tap.
 let bankAuth=null;
+function isTrustedBankAuthUrl(value){
+ try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&!u.hash&&(u.hostname==='auth.enablebanking.com'||(u.hostname==='tilisy.enablebanking.com'&&u.pathname==='/ais/start'))}catch{return false}
+}
 async function prepareBankLogin(button){
   if(bank.starting)return;
   bank.starting=true;
@@ -725,7 +728,7 @@ async function prepareBankLogin(button){
     let el=$('#bankstartstatus');if(el){el.hidden=false;el.className='callout info bank-start-status';el.textContent='Bankanmeldung für '+name+' wird vorbereitet…'}
     const response=await bankApi('start',{name,country,psuType:bank.psuType},controller.signal);
     const url=new URL(response.url);
-    if(url.protocol!=='https:'||url.hostname!=='auth.enablebanking.com'||url.username||url.password||url.port)throw Error('Keine gültige Anmeldeseite erhalten. Bitte erneut versuchen.');
+    if(!isTrustedBankAuthUrl(url.href))throw Error('Keine gültige Anmeldeseite erhalten. Bitte erneut versuchen.');
     if(modalState!==picker)return;
     const previousIds=(bank.status?.connections||[]).map(c=>c.id);
     bankAuth={url:url.href,name,previousIds};

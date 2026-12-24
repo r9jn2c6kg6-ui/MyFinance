@@ -1,1 +1,1 @@
-{"version":"2026.12.24.4","summary":"Bankabrufe mit tatsächlichem Zeitraum, empfangenen, neuen und ausgeschlossenen Buchungen. PayPal-Verbindung prüft die registrierte Redirect-URL und zeigt die konkrete Lösung."}
+{"version":"2026.12.24.5","summary":"PayPal-Anmeldung über den offiziellen Enable-Banking-Autorisierungsdienst korrigiert."}
