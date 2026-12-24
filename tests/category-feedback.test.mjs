@@ -43,12 +43,32 @@ test('client categorization and persistent rules match server, bulk correction l
 test('feedback message and screenshot validation, encrypted owner-only store, list and detail',async()=>{
  const id=webcrypto.randomUUID(),valid={id,title:'Test issue',description:'Repro steps',page:'Übersicht',version:'X',screenshot:'data:image/jpeg;base64,/9j/AAAA'};
  assert.equal(validateFeedback(valid).title,'Test issue');
+ assert.equal(validateFeedback(valid).category,'Fehler');
+ assert.equal(validateFeedback({...valid,category:'Verbesserung'}).category,'Verbesserung');
+ assert.throws(()=>validateFeedback({...valid,category:'Ungültig'}));
  assert.throws(()=>validateFeedback({...valid,screenshot:'data:image/svg+xml,<svg/>'}));
  assert.throws(()=>validateFeedback({...valid,title:''}));
  const env={MYFINANCE_BANK_SEAL_KEY:'ab'.repeat(32)},user='test-owner';let stored;
  const rpc=async(_,args)=>{if(args.p_action==='create'){stored={id:args.p_id,created_at:'2026-12-24T11:00:00Z',resolved:false,sealed_meta:args.p_meta,sealed_image:args.p_image,has_image:true};return {id:stored.id,created_at:stored.created_at}}if(args.p_action==='list')return [stored];if(args.p_action==='detail')return stored;return {id,resolved:true}};
- const response=await feedbackHandler(new Request('https://example.test',{method:'POST',body:JSON.stringify(valid)}),'feedback-create',env,user,rpc);assert.equal(response.status,200);assert.equal((await response.json()).ok,true);
+ const response=await feedbackHandler(new Request('https://example.test',{method:'POST',body:JSON.stringify({...valid,category:'Verbesserung'})}),'feedback-create',env,user,rpc);assert.equal(response.status,200);assert.equal((await response.json()).ok,true);
  assert.doesNotMatch(JSON.stringify(stored),/Test issue|Repro steps|data:image/);
- const list=await (await feedbackHandler(new Request('https://example.test'),'feedback-list',env,user,rpc)).json();assert.equal(list.reports[0].title,valid.title);assert.equal(list.reports[0].screenshot,undefined);
+ const list=await (await feedbackHandler(new Request('https://example.test'),'feedback-list',env,user,rpc)).json();assert.equal(list.reports[0].title,valid.title);assert.equal(list.reports[0].screenshot,undefined);assert.equal(list.reports[0].category,'Verbesserung');
  const detail=await (await feedbackHandler(new Request('https://example.test/?id='+id),'feedback-detail',env,user,rpc)).json();assert.equal(detail.screenshot,valid.screenshot);
+});
+
+test('transaction sorting and amount filtering apply to the entire selection without mutating rows',()=>{
+ const stub={addEventListener(){},querySelector(){return stub},hidden:true};const cache=new Map();
+ const ctx=vm.createContext({document:stub,window:stub,location:{search:''},localStorage:{getItem:k=>cache.get(k),setItem:(k,v)=>cache.set(k,v)},crypto:webcrypto,TextEncoder,TextDecoder,Intl,URL,URLSearchParams,btoa,atob,setTimeout,clearTimeout,console});
+ vm.runInContext(readFileSync(new URL('../public/app.js',import.meta.url),'utf8').replace('void initializeApp(callbackResult);',''),ctx);
+ const run=s=>vm.runInContext(s,ctx);
+ run(`st.tx=[makeTx('2026-12-01','Zebra',-40),makeTx('2026-12-03','Alpha',5),makeTx('2026-12-02','Beta',-100)];`);
+ assert.equal(run("sortTransactions(st.tx,'date-asc').map(t=>t.name).join(',')"),'Zebra,Beta,Alpha');
+ assert.equal(run("sortTransactions(st.tx,'date-desc').map(t=>t.name).join(',')"),'Alpha,Beta,Zebra');
+ assert.equal(run("sortTransactions(st.tx,'amount-asc').map(t=>t.name).join(',')"),'Alpha,Zebra,Beta');
+ assert.equal(run("sortTransactions(st.tx,'amount-desc').map(t=>t.name).join(',')"),'Beta,Zebra,Alpha');
+ assert.equal(run("sortTransactions(st.tx,'name-asc').map(t=>t.name).join(',')"),'Alpha,Beta,Zebra');
+ assert.equal(run("st.tx.map(t=>t.name).join(',')"),'Zebra,Alpha,Beta');
+ assert.equal(run("st.tx.filter(t=>amountFilterMatch(t,'20','50')).map(t=>t.name).join(',')"),'Zebra');
+ run("st.txSort='amount-desc';st.txAmountMax='50';st.txAmountMin='5'");
+ assert.equal(run("filteredTx().map(t=>t.name).join(',')"),'Zebra,Alpha');
 });
