@@ -1,4 +1,4 @@
-import {accountSource,berlinDay,shiftDay,dailyRange,mergeBackgroundRows,recordBackgroundCoverage,newestAutoStatus,mergeCategoryRules} from './bank-background.mjs';
+import {accountSource,berlinDay,shiftDay,dailyRange,mergeBackgroundRows,recordBackgroundCoverage,newestAutoStatus,mergeCategoryRules,mergeProtectedCategory} from './bank-background.mjs';
 const ORIGIN='https://myfinance-murex-eight.vercel.app';
 const REDIRECT=ORIGIN+'/api/bank/callback';
 const API='https://api.enablebanking.com';
@@ -131,7 +131,8 @@ async function saveArchive(env,user,expected,snapshot,clear=false){
   validateArchive(snapshot);
   // Never discard older transactions even if a stale browser sends a shorter snapshot.
   if(current.snapshot){
-   const old=current.snapshot.state,newState=snapshot.state,byId=new Set(newState.tx.map(t=>t.id));
+   const old=current.snapshot.state,newState=snapshot.state,byId=new Set(newState.tx.map(t=>t.id)),oldById=new Map(old.tx.map(t=>[t.id,t]));
+   newState.tx=newState.tx.map(t=>mergeProtectedCategory(oldById.get(t.id),t));
    newState.tx=[...newState.tx,...old.tx.filter(t=>!byId.has(t.id))];
    const categories=new Map(old.customCategories.map(c=>[c.name,c]));for(const c of newState.customCategories)categories.set(c.name,c);
    newState.customCategories=[...categories.values()];const subs=new Map();for(const c of [...(Array.isArray(old.subCategories)?old.subCategories:[]),...(Array.isArray(newState.subCategories)?newState.subCategories:[])])if(c&&typeof c.parent==='string'&&typeof c.name==='string')subs.set(JSON.stringify([c.parent,c.name.toLocaleLowerCase('de-DE')]),c);newState.subCategories=[...subs.values()];const records={...old.records};for(const [k,v] of Object.entries(newState.records)){if(!records[k]||Number(v?.updatedAt||0)>=Number(records[k]?.updatedAt||0))records[k]={...records[k],...v}}newState.records=records;
