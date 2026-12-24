@@ -11,3 +11,7 @@ Private Finanzübersicht. Vercel hostet den Browser-Client und einen Same-Origin
 
 ### App releases
 Set the same increasing version identifier in `public/app.js` (`APP_VERSION`) and `public/version.json` for every production deployment. The dashboard checks the no-cache manifest on startup, every two minutes while visible, on return to the tab, and manually. Updates are user-triggered; open operations must finish and the existing archive/local snapshot is saved before reloading.
+
+### Private feedback and category rules
+The red flag opens a private report form with page/version and an optional user-selected or consent-based screen capture. Reports are stored separately from transaction archives in the private `feedback_report` table; text and images are AES-GCM sealed server-side. Authenticated owner-only AAL2 endpoints list, view and mark reports resolved. They do not automatically send private screenshots to third parties.
+Category rules are saved in the encrypted financial snapshot, scoped by direction, normalized payee and purchase-purpose/recognized processor merchant. The same matching is used for manual imports and the background bank sync. Existing manually categorized unrelated purchases are never recategorized in bulk.

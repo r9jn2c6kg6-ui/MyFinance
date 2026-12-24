@@ -1,4 +1,4 @@
-import {accountSource,berlinDay,shiftDay,dailyRange,mergeBackgroundRows,recordBackgroundCoverage,newestAutoStatus} from './bank-background.mjs';
+import {accountSource,berlinDay,shiftDay,dailyRange,mergeBackgroundRows,recordBackgroundCoverage,newestAutoStatus,mergeCategoryRules} from './bank-background.mjs';
 const ORIGIN='https://myfinance-murex-eight.vercel.app';
 const REDIRECT=ORIGIN+'/api/bank/callback';
 const API='https://api.enablebanking.com';
@@ -12,8 +12,8 @@ function b64(a){let s='';let b=new Uint8Array(a);for(let i=0;i<b.length;i+=16000
 const un64=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
 const b64url=a=>b64(a).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,'');
 async function master(env){let key=env.MYFINANCE_BANK_SEAL_KEY;if(!/^[a-f0-9]{64}$/i.test(key||''))fail('Die serverseitige Verschlüsselung ist nicht konfiguriert.',503);return crypto.subtle.importKey('raw',Uint8Array.from(key.match(/../g),x=>parseInt(x,16)),{name:'AES-GCM'},false,['encrypt','decrypt']);}
-async function seal(env,user,scope,value){let iv=crypto.getRandomValues(new Uint8Array(12));let key=await master(env),data=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(user+'|'+scope)},key,enc.encode(JSON.stringify(value)));return b64(iv)+'.'+b64(data);}
-async function unseal(env,user,scope,sealed){try{let [iv,data]=sealed.split('.');let key=await master(env),plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(iv),additionalData:enc.encode(user+'|'+scope)},key,un64(data));return JSON.parse(dec.decode(plain));}catch{fail('Die gespeicherten Verbindungsdaten konnten nicht entschlüsselt werden.',503);}}
+export async function seal(env,user,scope,value){let iv=crypto.getRandomValues(new Uint8Array(12));let key=await master(env),data=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(user+'|'+scope)},key,enc.encode(JSON.stringify(value)));return b64(iv)+'.'+b64(data);}
+export async function unseal(env,user,scope,sealed){try{let [iv,data]=sealed.split('.');let key=await master(env),plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(iv),additionalData:enc.encode(user+'|'+scope)},key,un64(data));return JSON.parse(dec.decode(plain));}catch{fail('Die gespeicherten Verbindungsdaten konnten nicht entschlüsselt werden.',503);}}
 function derLen(n){if(n<128)return [n];let a=[];while(n){a.unshift(n&255);n>>>=8;}return [128+a.length,...a];}
 function tlv(tag,data){return new Uint8Array([tag,...derLen(data.length),...data]);}
 async function privateKey(pem){try{let m=pem.trim().match(/^-----BEGIN (RSA PRIVATE KEY|PRIVATE KEY)-----\s+([A-Za-z0-9+/=\r\n\s]+)-----END \1-----$/);if(!m)throw Error();let bytes=un64(m[2].replace(/\s/g,''));if(m[1]==='RSA PRIVATE KEY'){let algo=[0x30,0x0d,0x06,0x09,0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x01,0x05,0x00];bytes=tlv(0x30,new Uint8Array([2,1,0,...algo,...tlv(4,bytes)]));}let key=await crypto.subtle.importKey('pkcs8',bytes,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);if(key.algorithm.modulusLength<2048)throw Error();return key;}catch{fail('Die Datei ist kein unterstützter RSA-Private-Key. Bitte die unveränderte PEM-Datei aus Enable Banking auswählen.');}}
@@ -86,6 +86,7 @@ async function saveArchive(env,user,expected,snapshot,clear=false){
    newState.customCategories=[...categories.values()];const subs=new Map();for(const c of [...(Array.isArray(old.subCategories)?old.subCategories:[]),...(Array.isArray(newState.subCategories)?newState.subCategories:[])])if(c&&typeof c.parent==='string'&&typeof c.name==='string')subs.set(JSON.stringify([c.parent,c.name.toLocaleLowerCase('de-DE')]),c);newState.subCategories=[...subs.values()];const records={...old.records};for(const [k,v] of Object.entries(newState.records)){if(!records[k]||Number(v?.updatedAt||0)>=Number(records[k]?.updatedAt||0))records[k]={...records[k],...v}}newState.records=records;
    const coverage=new Map();for(const c of [...old.coverage,...newState.coverage])coverage.set(JSON.stringify([c.source,c.from,c.to,!!c.partial]),c);newState.coverage=[...coverage.values()];
   }
+  snapshot.state.categoryRules=mergeCategoryRules(current.snapshot?.state?.categoryRules,snapshot.state.categoryRules);
   const layout=mergeDashboardPreference(current.snapshot?.state?.dashboardLayout,snapshot.state.dashboardLayout);
   if(layout)snapshot.state.dashboardLayout=layout;else delete snapshot.state.dashboardLayout;
   snapshot.bank={...(snapshot.bank||{}),autoSync:newestAutoStatus(current.snapshot?.bank?.autoSync,snapshot.bank?.autoSync)};

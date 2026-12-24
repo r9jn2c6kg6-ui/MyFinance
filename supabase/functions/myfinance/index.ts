@@ -1,3 +1,4 @@
+import {feedbackHandler} from './feedback-server.mjs';
 import {bankHandler,dailyStatus,runDailySync,prepareOwnerImport} from './bank-server.mjs';
 const BASE=Deno.env.get('SUPABASE_URL')!, SERVICE=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, OWNER='private-owner-v1',ORIGIN='https://myfinance-murex-eight.vercel.app';
 const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
@@ -26,6 +27,7 @@ Deno.serve(async req=>{try{
  if(!path.startsWith('bank/'))return json({error:'Unbekannter Endpunkt.'},404);
  const user=await verifiedUser(req);if(!user?.email_confirmed_at||user.aal!=='aal2')return json({error:'Bitte anmelden und Zwei-Faktor-Authentifizierung bestätigen.'},401);
  const settings=await rpc('mf_settings');if(!settings?.migration_done||String(user.email).toLowerCase()!==String(settings.owner_email).toLowerCase())return json({error:'Keine Berechtigung oder Umzug noch nicht abgeschlossen.'},403);
+ if(/^bank\/feedback-(create|list|detail|resolve)$/.test(path))return feedbackHandler(req,path.slice(5),{DB:db,MYFINANCE_BANK_SEAL_KEY:settings.seal_key},OWNER,rpc);
  // The request identity header is synthesized only after validating the Auth JWT and verified owner email.
  const h=new Headers({'oai-authenticated-user-id':OWNER,'oai-authenticated-user-full-name':'','content-type':req.headers.get('content-type')||'application/json'});if(req.method==='POST')h.set('origin',ORIGIN);const full=ORIGIN+'/api/'+path+url.search;const input=new Request(full,{method:req.method,headers:h,...(req.method==='POST'?{body:await req.text()}: {})});return bankHandler(input,{DB:db,MYFINANCE_BANK_SEAL_KEY:settings.seal_key});
 }catch(e){return json({error:'Der Vorgang konnte nicht abgeschlossen werden. Bestehende Daten bleiben unverändert.'},500)}});
