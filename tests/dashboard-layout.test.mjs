@@ -50,12 +50,22 @@ test('backend preserves the latest setting against stale or legacy archive write
 test('version manifest matches app version and numeric ordering detects only newer releases',()=>{
  const run=setup(),manifest=JSON.parse(readFileSync(new URL('../public/version.json',import.meta.url),'utf8'));
  assert.equal(run('APP_VERSION'),manifest.version);
- assert.equal(run("isNewerVersion('2026.12.30.3')"),true);
- assert.equal(run("isNewerVersion('2026.12.30.2')"),false);
+ assert.equal(run("isNewerVersion('2026.12.30.4')"),true);
+ assert.equal(run("isNewerVersion('2026.12.30.3')"),false);
  assert.equal(run("isNewerVersion('2026.12.23.99')"),false);
  assert.equal(run("isNewerVersion('2026.12.24.10','2026.12.24.9')"),true);
  assert.equal(run("isNewerVersion('not a version')"),false);
  run("availableRelease={version:'2026.12.24.9',summary:'Test'}");
  assert.match(run('releaseInfoHTML()'),/Neue Version 2026.12.24.9 verfügbar/);
  assert.match(run('releaseInfoHTML()'),/App aktualisieren/);
+});
+
+test('compact dashboard starts with all detail panels closed and keeps key amounts visible',()=>{
+ const run=setup();run("st.tx=[makeTx('2026-12-29','Gehalt',2000,'','','','Haspa'),makeTx('2026-12-30','Testshop',-40,'','','','Haspa')];st.range={from:'2026-12-01',to:'2026-12-30'};st.dashboardLayout=dashboardLayoutFromVisible(DASHBOARD_IDS)");
+ const html=run('dashboard()');assert.match(html,/dashboard-metric-strip/);assert.match(html,/Gesamtes verfügbares Guthaben/);assert.match(html,/data-dashboard-fold="filters"/);assert.match(html,/data-dashboard-fold="bankGroup"/);assert.match(html,/data-dashboard-fold="reportsGroup"/);assert.match(html,/data-dashboard-fold="contractsGroup"/);assert.match(html,/data-dashboard-fold="recent"/);
+ assert.doesNotMatch(html,/<details[^>]*\sopen(?:[\s>])/);assert.match(html,/2\.000,00/);assert.match(html,/1\.960,00/);
+});
+test('opened details persist across rerenders while other sections remain collapsed',()=>{
+ const run=setup();run("dashboardOpen.add('availableBalance');dashboardOpen.add('reportsGroup')");
+ const html=run('dashboard()');assert.match(html,/data-dashboard-fold="availableBalance" open>/);assert.match(html,/data-dashboard-fold="reportsGroup" open>/);assert.doesNotMatch(html,/data-dashboard-fold="recent" open>/);assert.match(html,/data-dashboard-fold="filters">/);
 });
