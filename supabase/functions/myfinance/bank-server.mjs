@@ -62,6 +62,13 @@ function publicArchive(archive){
 }
 function publicAccount(a,policies={}){return {mode:accountPolicyMode(policies,a.id),id:a.id,connectionId:a.connectionId,bank:a.bank,name:a.name,mask:a.mask,currency:a.currency,balanceAccess:a.balanceAccess===true,validUntil:a.validUntil,expired:a.expired};}
 // Only available balance types, never a booked balance or a sum of transactions.
+// Persist only successful bank-reported balances, encrypted separately from the transaction archive.
+export function balancePsuHeaders(req){const h={};for(const [name,header] of [['ip-address','Psu-Ip-Address'],['user-agent','Psu-User-Agent'],['accept','Psu-Accept'],['accept-language','Psu-Accept-Language'],['accept-encoding','Psu-Accept-Encoding'],['accept-charset','Psu-Accept-Charset'],['referer','Psu-Referer']]){const value=req.headers.get('x-mf-psu-'+name);if(value&&value.length<=500&&!/[\x00-\x1f\x7f]/.test(value)&&(name!=='ip-address'||/^[0-9a-fA-F:.]{3,45}$/.test(value)))h[header]=value;}return h['Psu-Ip-Address']&&h['Psu-User-Agent']?h:{};}
+export function balanceRetryAt(error,interactive,now=Date.now()){const seconds=Number(error?.retryAfter);return now+Math.max(Number.isFinite(seconds)&&seconds>0?Math.min(seconds,86400)*1000:0,interactive?15*60000:6*3600000);}
+async function cachedBalances(env,user,accounts){const rows=await env.BALANCE_CACHE('list',user),result={};for(const a of accounts){const r=rows.find(x=>x.account_id===a.id);if(!r)continue;let lastGood=null;if(r.sealed){try{const v=await unseal(env,user,'balance:'+a.id,r.sealed);if(v.currency===a.currency&&Number.isFinite(v.amount)&&['ITAV','CLAV'].includes(v.type)&&Number.isFinite(v.fetchedAt))lastGood={...v,status:'ok'};}catch{console.warn('MyFinance balance cache decryption failed')}}const retryAt=Number(r.retry_at)||0;result[a.id]={status:a.expired?'expired':!a.balanceAccess?'consent_required':retryAt>Date.now()?'rate_limited':'cached',lastGood,retryAt,lastAttemptAt:Number(r.attempted_at)||0};}return result;}
+async function readBalanceCache(env,user,accounts){try{return await cachedBalances(env,user,accounts)}catch{console.warn('MyFinance balance cache unavailable');return {}}}
+async function clearBalanceCache(env,user,id){try{await env.BALANCE_CACHE('delete',user,id)}catch{console.warn('MyFinance balance cache cleanup failed')}}
+
 export function selectAvailableBalance(result,currency){
  const list=Array.isArray(result?.balances)?result.balances:[];
  const candidates=list.filter(b=>['ITAV','CLAV'].includes(b?.balance_type)&&b.balance_amount?.currency===currency&&typeof b.balance_amount.amount==='string'&&/^-?\d+(?:\.\d+)?$/.test(b.balance_amount.amount)&&Number.isFinite(Number(b.balance_amount.amount)));
@@ -199,7 +206,7 @@ export async function bankHandler(req,env){try{
  if(path==='archive-save'&&req.method==='POST'){let b=await archiveBody(req);return out(await saveArchive(env,user,b.revision,b.snapshot));}
  if(path==='archive-clear'&&req.method==='POST'){let b=await body(req);return out(await saveArchive(env,user,b.revision,null,true));}
  if(path==='callback'&&req.method==='GET')return callback(req,env,user);
- if(path==='status'&&req.method==='GET'){let c=await config(env,user,false),ss=c?await sessions(env,user):[],policies=accountPolicies((await readArchive(env,user)).snapshot?.state?.accountPolicies);return out({configured:!!c,appId:c?.appId||'',redirectUrl:REDIRECT,accounts:accountList(ss).map(a=>publicAccount(a,policies)),connections:ss.map(s=>({id:s.id,bank:s.bank,validUntil:s.validUntil,accountCount:s.accounts.length,expired:Date.parse(s.validUntil)<=Date.now()}))});}
+ if(path==='status'&&req.method==='GET'){let c=await config(env,user,false),ss=c?await sessions(env,user):[],policies=accountPolicies((await readArchive(env,user)).snapshot?.state?.accountPolicies);const accounts=accountList(ss),balances=await readBalanceCache(env,user,accounts.filter(a=>!excludedAccount(policies,a.id)));return out({configured:!!c,appId:c?.appId||'',redirectUrl:REDIRECT,accounts:accounts.map(a=>publicAccount(a,policies)),balances,connections:ss.map(s=>({id:s.id,bank:s.bank,validUntil:s.validUntil,accountCount:s.accounts.length,expired:Date.parse(s.validUntil)<=Date.now()}))});}
  if(path==='account-policy'&&req.method==='POST'){
   const b=await body(req),ac=accountList(await sessions(env,user)).find(a=>a.id===b.accountId);
   if(!ac)fail('Dieses Unterkonto ist nicht verbunden.',404);
@@ -211,7 +218,7 @@ export async function bankHandler(req,env){try{
    if(prior?.mode==='purged'&&b.mode!=='purged')fail('Dieses Konto wurde mit seinen Umsätzen dauerhaft aus MyFinance entfernt.',409);
    if(b.mode==='active')delete policies[ac.id];
    else policies[ac.id]={mode:b.mode,stable:ac.stable,sources:[...new Set([accountSource(ac),...(prior?.sources||[]),...snap.state.tx.filter(t=>t.accountId===ac.id).map(t=>t.source),...(snap.state.hiddenAccountTx||[]).filter(t=>t.accountId===ac.id).map(t=>t.source)].filter(Boolean))]};
-   try{await saveArchive(env,user,ar.revision,snap,false,policies);return out({ok:true,mode:b.mode})}catch(e){if(e.status!==409||attempt===3)throw e;}
+   try{await saveArchive(env,user,ar.revision,snap,false,policies);if(b.mode!=='active')await clearBalanceCache(env,user,ac.id);return out({ok:true,mode:b.mode})}catch(e){if(e.status!==409||attempt===3)throw e;}
   }
  }
  if(path==='setup'&&req.method==='POST'){let b=await body(req),appId=text(b.appId,60),pem=text(b.pem,20000);if(!uuid.test(appId)||!pem)fail('Gültige Application-ID und die zugehörige PEM-Datei werden benötigt.');if((await sessions(env,user)).length)fail('Trenne zuerst die vorhandenen Bankverbindungen, bevor du den API-Schlüssel änderst.',409);let c={appId,pem};await privateKey(pem);let application=await provider(c,'/application');if(application.environment!=='PRODUCTION')fail('Bitte registriere eine Production-Anwendung. Sandbox liefert ausschließlich Testdaten.');if(!application.active)fail('Aktiviere die Anwendung zuerst über „Activate by linking accounts“ bei Enable Banking.',403);if(!Array.isArray(application.redirect_urls)||!application.redirect_urls.includes(REDIRECT))fail('Die MyFinance-Redirect-URL ist noch nicht bei Enable Banking hinterlegt.');if(!Array.isArray(application.services)||!application.services.includes('AIS'))fail('Die Anwendung verfügt nicht über Kontoinformationszugriff (AIS).',403);let sealed=await seal(env,user,'config',c);await env.DB.prepare('INSERT INTO bank_config (user_id,sealed,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET sealed=excluded.sealed,updated_at=excluded.updated_at').bind(user,sealed,Date.now()).run();return out({ok:true});}
@@ -223,15 +230,25 @@ export async function bankHandler(req,env){try{
   const b=await body(req),c=await config(env,user),ac=accountList(await sessions(env,user)).find(a=>a.id===b.accountId);
   if(!ac)fail('Dieses Konto ist nicht verbunden.',404);
   if(excludedAccount(accountPolicies((await readArchive(env,user)).snapshot?.state?.accountPolicies),ac.id))return out({status:'excluded'});
-  if(ac.expired)return out({status:'expired'});
-  if(!ac.balanceAccess)return out({status:'consent_required'});
-  const data=await provider(c,'/accounts/'+encodeURIComponent(ac.uid)+'/balances');
-  const balance=selectAvailableBalance(data,ac.currency);
-  return out(balance?{status:'ok',...balance,fetchedAt:Date.now()}:{status:'unavailable'});
+  const prior=(await readBalanceCache(env,user,[ac]))[ac.id]||{status:'cached',lastGood:null,retryAt:0,lastAttemptAt:0},now=Date.now();
+  if(ac.expired)return out({...prior,status:'expired'});
+  if(!ac.balanceAccess)return out({...prior,status:'consent_required'});
+  if(prior.retryAt>now)return out({...prior,status:'rate_limited'});
+  const claim=await env.BALANCE_CACHE('claim',user,ac.id,null,now);if(!claim?.claimed)return out({...prior,status:'cached'});
+  const headers=balancePsuHeaders(req);try{
+   const data=await provider(c,'/accounts/'+encodeURIComponent(ac.uid)+'/balances','GET',undefined,headers),balance=selectAvailableBalance(data,ac.currency);
+   if(!balance)return out({...prior,status:'unavailable'});
+   const value={status:'ok',...balance,fetchedAt:Date.now()};
+   try{await env.BALANCE_CACHE('save',user,ac.id,await seal(env,user,'balance:'+ac.id,value),value.fetchedAt)}catch{console.warn('MyFinance balance cache save failed')}
+   return out(value);
+  }catch(e){const status=e.status===429?'rate_limited':e.status===403?'consent_required':e.status===401||e.status===404?'connection_error':e.code==='PSU_HEADER_NOT_PROVIDED'?'headers_required':'error';let retryAt=0;
+   if(status==='rate_limited'){retryAt=balanceRetryAt(e,Object.keys(headers).length>0);await env.BALANCE_CACHE('rate',user,ac.id,null,0,retryAt)}
+   console.warn('Bank balance request rejected',{status:e.status||502,code:e.code||'UNSPECIFIED'});return out({...prior,status,retryAt});
+  }
  }
  if(path==='transactions'&&req.method==='POST'){let b=await body(req),c=await config(env,user),ss=await sessions(env,user),aa=accountList(ss),ac=aa.find(a=>a.id===b.accountId);if(!ac)fail('Dieses Konto ist nicht verbunden.',404);if(excludedAccount(accountPolicies((await readArchive(env,user)).snapshot?.state?.accountPolicies),ac.id))fail('Dieses Unterkonto ist in MyFinance ausgeschlossen.',409);if(ac.expired)fail('Die Bankfreigabe ist abgelaufen. Bitte erneut verbinden.',409);let from=text(b.from,10),to=text(b.to,10),today=berlinDay();if(!dateRE.test(from)||!dateRE.test(to)||!Number.isFinite(Date.parse(from))||!Number.isFinite(Date.parse(to))||to>today||from>to||Date.parse(to)-Date.parse(from)>367*864e5)fail('Wähle einen Zeitraum von maximal zwölf Monaten bis heute.');let query=new URLSearchParams({date_from:from,date_to:to,transaction_status:'BOOK'});if(b.cursor){if(typeof b.cursor!=='string'||b.cursor.length>16000)fail('Ungültige Fortsetzungskennung.');let cursor=await unseal(env,user,'cursor:'+ac.id,b.cursor);if(cursor.from!==from||cursor.to!==to||cursor.exp<Date.now())fail('Abruf abgelaufen. Bitte neu starten.');query.set('continuation_key',cursor.key);}
  let psuHeaders={};let ip=req.headers.get('cf-connecting-ip'),ua=req.headers.get('user-agent');if(ip&&/^[0-9a-fA-F:.]{3,45}$/.test(ip))psuHeaders['Psu-Ip-Address']=ip;if(ua&&ua.length<=500)psuHeaders['Psu-User-Agent']=ua;let response=await provider(c,'/accounts/'+encodeURIComponent(ac.uid)+'/transactions?'+query.toString(),'GET',undefined,psuHeaders),own=new Map(aa.filter(a=>a.iban).map(a=>[a.iban,a.id])),result=collectBookedRows(response.transactions,own,ac,from,to,personNorm(req.headers.get('oai-authenticated-user-full-name')));let cursor=response.continuation_key?await seal(env,user,'cursor:'+ac.id,{key:text(response.continuation_key,12000),from,to,exp:Date.now()+30*60000}):null;return out({...result,cursor,receivedAt:Date.now(),from,to});}
- if(path==='disconnect'&&req.method==='POST'){let b=await body(req),c=await config(env,user),ss=await sessions(env,user),s=ss.find(s=>s.id===b.id);if(!s)fail('Bankverbindung nicht gefunden.',404);try{await provider(c,'/sessions/'+encodeURIComponent(s.sessionId),'DELETE');}catch(e){if(e.status!==404)throw e;}await env.DB.prepare('DELETE FROM bank_session WHERE user_id=? AND id=?').bind(user,s.id).run();return out({ok:true});}
+ if(path==='disconnect'&&req.method==='POST'){let b=await body(req),c=await config(env,user),ss=await sessions(env,user),s=ss.find(s=>s.id===b.id);if(!s)fail('Bankverbindung nicht gefunden.',404);try{await provider(c,'/sessions/'+encodeURIComponent(s.sessionId),'DELETE');}catch(e){if(e.status!==404)throw e;}await env.DB.prepare('DELETE FROM bank_session WHERE user_id=? AND id=?').bind(user,s.id).run();for(const a of s.accounts||[])await clearBalanceCache(env,user,a.id);return out({ok:true});}
  return out({error:'Unbekannter Endpunkt.'},404);
  }catch(e){return out({error:e.status?e.message:'Die Anfrage konnte nicht verarbeitet werden. Bitte erneut versuchen.',...(e.code?{code:e.code}:{}),...(e.retryAfter?{retryAfter:e.retryAfter}:{})},e.status||500);}}
 
