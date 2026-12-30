@@ -50,8 +50,8 @@ test('backend preserves the latest setting against stale or legacy archive write
 test('version manifest matches app version and numeric ordering detects only newer releases',()=>{
  const run=setup(),manifest=JSON.parse(readFileSync(new URL('../public/version.json',import.meta.url),'utf8'));
  assert.equal(run('APP_VERSION'),manifest.version);
- assert.equal(run("isNewerVersion('2026.12.30.2')"),true);
- assert.equal(run("isNewerVersion('2026.12.30.1')"),false);
+ assert.equal(run("isNewerVersion('2026.12.30.3')"),true);
+ assert.equal(run("isNewerVersion('2026.12.30.2')"),false);
  assert.equal(run("isNewerVersion('2026.12.23.99')"),false);
  assert.equal(run("isNewerVersion('2026.12.24.10','2026.12.24.9')"),true);
  assert.equal(run("isNewerVersion('not a version')"),false);

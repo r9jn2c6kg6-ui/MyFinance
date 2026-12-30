@@ -134,3 +134,5 @@ button.category-link{width:100%;border:0;border-bottom:1px solid var(--line);bac
 @media(max-width:600px){.category-audit-row{flex-direction:column}.category-audit-result{max-width:100%;width:100%;flex-direction:row;justify-content:space-between;align-items:center;text-align:left}}
 
 .balance-card{margin-bottom:17px}.balance-total{font-size:clamp(28px,5vw,39px);font-weight:750;letter-spacing:-.035em;margin:8px 0;overflow-wrap:anywhere}.balance-accounts{margin-top:14px}.balance-accounts>div{gap:12px}.balance-accounts small{display:block;margin-top:3px}.balance-accounts b{white-space:nowrap}.balance-card .notice{margin:12px 0 6px}
+
+.account-actions{flex-wrap:wrap;gap:6px;min-width:120px}.stat-list small.sub{display:block;white-space:normal;margin-top:4px;line-height:1.4}.stat-list>div>span{min-width:0}
