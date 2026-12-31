@@ -226,3 +226,12 @@ button.category-link{width:100%;border:0;border-bottom:1px solid var(--line);bac
 @media(max-width:600px){.explorer{gap:11px}.explorer-presets{gap:5px}.explorer-presets .btn{font-size:12px;padding:7px 8px;min-height:32px}.explorer-reset{margin-left:0}.explorer-fields{gap:8px}.explorer-field select,.explorer-field input{font-size:12px;padding:7px 6px}.explorer-total-row{gap:12px 16px;padding:10px}.explorer-total-row strong{font-size:18px}.explorer-pie-layout{grid-template-columns:minmax(0,1fr);gap:8px}.explorer-pie{max-width:210px}.explorer-ring-total strong{font-size:15px}.explorer-pie-legend{max-height:330px}.explorer-pie-row{font-size:12px;gap:6px;grid-template-columns:9px minmax(0,1fr) max-content minmax(38px,auto)}.explorer-share{font-size:11px}.explorer-bar-row{gap:6px}}
 
 .balance-stale{color:var(--warn)}
+
+/* Special accounts reuse the existing card language and remain readable on mobile. */
+.finance-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.finance-panel{padding:18px;min-width:0}
+.finance-actions{flex-wrap:wrap;margin:8px 0 16px}
+.finance-panel .table-wrap{max-height:440px;overflow:auto}
+.finance-extracted{max-height:230px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:var(--bg);padding:10px;border-radius:8px}
+@media(max-width:980px){.finance-sections{grid-template-columns:1fr}}
+@media(max-width:720px){.mobile-nav button{width:14.285%;min-width:0;font-size:9px}.mobile-nav button span{white-space:normal;line-height:1.15}}

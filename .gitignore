@@ -6,3 +6,6 @@ node_modules/
 *.key
 *.myfinance
 *.csv
+
+# Generated from the pinned pdfjs-dist dependency during Vercel build
+/public/vendor/pdfjs/
