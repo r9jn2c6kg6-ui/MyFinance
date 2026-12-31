@@ -1,6 +1,6 @@
 'use strict';
 // Keep this identifier and public/version.json in sync for every production release.
-const APP_VERSION='2026.12.31.1';
+const APP_VERSION='2026.12.31.2';
 let availableRelease=null,releaseCheckRunning=false,releaseUpdating=false;
 function versionParts(v){return typeof v==='string'&&/^\d{1,4}(?:\.\d{1,4}){2,3}$/.test(v)?v.split('.').map(Number):null}
 function isNewerVersion(candidate,current=APP_VERSION){
@@ -95,7 +95,7 @@ function normalizeReportLayout(value){
 function newestReportLayout(a,b){const x=normalizeReportLayout(a),y=normalizeReportLayout(b);return y.updatedAt>x.updatedAt?y:x}
 
 const dashboardGroups=[
- {title:'Finanzübersicht',items:[['availableBalance','Gesamtes verfügbares Guthaben'],['income','Einnahmen'],['expenses','Ausgaben'],['surplus','Überschuss'],['reports','Diagramme & eigene Auswertungen'],['cashflow','Klassisch: Einnahmen & Ausgaben'],['categories','Klassisch: Ausgaben nach Kategorien'],['analysis','Gezielte Auswertung'],['recent','Letzte Buchungen']]},
+ {title:'Finanzübersicht',items:[['availableBalance','Guthaben & Trendbarometer'],['income','Einnahmen'],['expenses','Ausgaben'],['surplus','Überschuss'],['reports','Diagramme & eigene Auswertungen'],['cashflow','Klassisch: Einnahmen & Ausgaben'],['categories','Klassisch: Ausgaben nach Kategorien'],['analysis','Gezielte Auswertung'],['recent','Letzte Buchungen']]},
  {title:'Verträge',items:[['obligations','Vertragsverpflichtungen (Diagramm)'],['contractCosts','Geschätzte Vertragskosten'],['deadlines','Kündigungsfristen & Vertragsende'],['contractOpen','Vertragskandidaten mit offenen Informationen']]},
  {title:'Konten & Daten',items:[['bankStatus','Kontostatus'],['dailySync','Automatischer Bankabruf'],['archive','Privates Umsatzarchiv'],['transfers','Eigenüberträge']]},
 ];
@@ -654,6 +654,86 @@ function updateDeadlinePreview(form){const preview=form.querySelector('.deadline
 function deadlineCalendar(g){if(!g)return;const d=contractDates(g.r),date=d.notice||d.end;if(!date)return toast('Bitte zuerst einen Termin hinterlegen.');const safeText=x=>String(x).replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');const value=date.replace(/-/g,''),stamp=new Date().toISOString().replace(/[-:]|\.\d{3}/g,'');const summary=(d.notice?'Kündigungsfrist prüfen: ':'Vertragsende prüfen: ')+g.name;const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MyFinance//Vertragsfristen//DE','CALSCALE:GREGORIAN','BEGIN:VEVENT','UID:'+crypto.randomUUID()+'@myfinance','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+value,'DTEND;VALUE=DATE:'+addCalendarDays(date,1).replace(/-/g,''),'SUMMARY:'+safeText(summary),'DESCRIPTION:'+safeText(d.estimated?'Voraussichtlicher Termin – Vertragsunterlagen prüfen.':'Vertragsunterlagen prüfen.'),'BEGIN:VALARM','TRIGGER:-P'+d.reminder+'D','ACTION:DISPLAY','DESCRIPTION:Vertrag prüfen','END:VALARM','END:VEVENT','END:VCALENDAR'];download('MyFinance-Vertragsfrist.ics',lines.join('\r\n')+'\r\n','text/calendar;charset=utf-8');toast('Kalenderdatei erstellt. Bitte im Kalender importieren und Erinnerung prüfen.');}
 function dailySyncCard(){const a=bank.autoSync,when=a?.finishedAt||a?.startedAt,status=a?({ok:'Erfolgreich',partial:'Teilweise erfolgreich – Bankfreigaben prüfen',running:'Abruf gestartet – Abschluss noch nicht bestätigt',no_accounts:'Keine verbundenen Konten'}[a.status]||'Status prüfen'):'Noch kein automatischer Abruf protokolliert';return `<section class="card daily-sync-card"><div class="row between"><div><b>${icon('calendar')} Automatischer Bankabruf · 07:00 Uhr</b><div class="sub">${when?new Date(when).toLocaleString('de-DE',{timeZone:'Europe/Berlin'} )+' · ':''}${esc(status)}</div>${a?`<div class="sub">${num(a.added||0)} neu · ${num(a.changed||0)} aktualisiert · ${num(a.successful||0)} erfolgreich · ${num(a.failed||0)} mit Fehler · ${num(a.expired||0)} Freigaben abgelaufen</div>`:''}</div>${a?.details?.length?btn('Abrufdetails','daily-details','small'):''}</div></section>`}
 function dailyDetails(){const a=bank.autoSync;showModal('Automatischer Bankabruf',`<p class="notice">Aus dem privaten Archiv. Der tägliche Abruf ergänzt vorhandene Umsätze und ändert den Auswertungszeitraum nicht.</p>${(a?.details||[]).map(d=>`<div class="deadline-row"><div class="deadline-info"><b>${esc(d.source)}</b><span class="sub">${datefmt(d.from)} – ${datefmt(d.to)} · ${num(d.added)} neu · ${num(d.checked)} gebucht geprüft${d.received!==undefined?' · '+num(d.received)+' von Bank erhalten':''}${d.skipped?' · '+num(d.skipped)+' nicht übernommen'+(skippedReasonText(d.skippedReasons)?' ('+skippedReasonText(d.skippedReasons)+')':''):''}</span><span class="${d.status==='ok'?'positive':'negative'}">${esc(d.status==='ok'?'Erfolgreich':d.status)}</span></div></div>`).join('')||'<p class="notice">Noch keine Abrufdetails.</p>'}`)}
+
+// Rolling month-end liquidity forecast, independent of dashboard history filters.
+// Reserve actual expected installments, not annualized monthly averages.
+function trendContractSchedule(gs,today,end){
+ const first=today.slice(0,7)+'-01',rows=[],contractKeys=new Set(),uncertain=[];
+ const intervals={'Monatlich':1,'Vierteljährlich':3,'Halbjährlich':6,'Jährlich':12};
+ for(const g of gs){
+  if(g.r.contract==='no'||(!g.recur&&g.r.contract!=='yes'))continue;
+  contractKeys.add(g.key);
+  if(g.r.ended||g.cadence==='Einmalig')continue;
+  const charges=g.tx.filter(t=>t.amount<0&&t.date<=today&&dateValid(t.date)).sort(byDate);
+  if(!charges.length){uncertain.push(g.name);continue;}
+  const last=charges.at(-1),step=intervals[g.cadence]||1,unknown=!intervals[g.cadence];
+  if(unknown)uncertain.push(g.name);
+  // Anchor the schedule to the last actual payment; never charge a booked
+  // installment twice. Calendar month arithmetic also handles February.
+  let due=addCalendarMonths(last.date,step),n=1;
+  while(due<first&&n<600){due=addCalendarMonths(last.date,step*++n);}
+  if(n>1&&!unknown)uncertain.push(g.name);
+  if(due>=first&&due<=end){
+   rows.push({key:g.key,name:g.name,date:due,amount:Math.abs(last.amount),estimated:g.r.contract!=='yes'||unknown||n>1,overdue:due<=today});
+  }
+ }
+ return {rows:rows.sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name,'de')),contractKeys,uncertain};
+}
+function trendHasCoverage(accounts,from,to){
+ if(!accounts.length||!from||!to||from>to)return false;
+ return accounts.every(a=>{
+  const ranges=(st.coverage||[]).filter(r=>r.source===accountSource(a)&&!r.partial&&!r.limited);
+  for(let d=from;d<=to;d=nextDay(d))if(!ranges.some(r=>r.from<=d&&r.to>=d))return false;
+  return true;
+ });
+}
+function monthTrend(today=berlinToday(),now=Date.now()){
+ const month=today.slice(0,7),first=month+'-01',[y,m]=month.split('-').map(Number),end=isoUTC(new Date(Date.UTC(y,m,0))),remaining=days(today,end)+1,elapsed=days(first,today)+1;
+ const allAccounts=includedBankAccounts(bank.status?.accounts),cash=financeCashAccounts(allAccounts).filter(a=>a.currency==='EUR'),spendingAccounts=allAccounts.filter(a=>a.currency==='EUR'&&financeAccountType(a)!=='depot');
+ const distinct=[...new Map(cash.map(a=>[a.id,a])).values()],summary=balanceSummary(distinct,bank.balances),missing=!summary.complete||!bank.status;
+ const balance=missing?null:summary.totals.EUR??null;
+ const stale=distinct.some(a=>{const r=bank.balances[a.id],v=balanceUsable(a,r);return !v||r?.status!=='ok'||!v.fetchedAt||now-v.fetchedAt>86400000||(v.referenceDate&&days(v.referenceDate,today)>1);});
+ const schedule=trendContractSchedule(groups(true),today,end),fixed=round(schedule.rows.reduce((sum,r)=>sum+r.amount,0));
+ const variable=(from,to)=>round(Math.max(0,-st.tx.filter(t=>t.date>=from&&t.date<=to&&isExpense(t)&&!schedule.contractKeys.has(bookingGroupKey(t))).reduce((sum,t)=>sum+t.amount,0)));
+ const spent=variable(first,today),booked=round(Math.max(0,total(st.tx.filter(t=>t.date>=first&&t.date<=today),-1)));
+ const yesterday=addCalendarDays(today,-1),historyFrom=addCalendarDays(today,-30),currentCovered=elapsed>1&&trendHasCoverage(spendingAccounts,first,yesterday);
+ let pace=null,basis='';
+ // Current month after seven completed days; earlier in the month use a
+ // fully covered trailing 30-day window to avoid a misleading first-day pace.
+ if(elapsed>=8&&currentCovered){pace=round(variable(first,yesterday)/(elapsed-1));basis='bisheriger Monat (abgeschlossene Tage)';}
+ else if(trendHasCoverage(spendingAccounts,historyFrom,yesterday)){pace=round(variable(historyFrom,yesterday)/30);basis='letzte 30 abgeschlossene Tage';}
+ const todaySpent=variable(today,today);
+ const futureVariable=pace===null?null:round(pace*Math.max(0,remaining-1)+Math.max(0,pace-todaySpent));
+ const free=balance===null?null:round(balance-fixed),after=free===null||futureVariable===null?null:round(free-futureVariable);
+ const daily=free===null?null:round(Math.max(0,free)/remaining);
+ const limit=st.budget!==''&&Number.isFinite(Number(st.budget))&&Number(st.budget)>=0?Number(st.budget):null,projectedExpenses=futureVariable===null?null:round(booked+fixed+futureVariable);
+ const budgetOver=limit!==null&&projectedExpenses!==null&&projectedExpenses>limit;
+ const warnings=[];
+ if(missing)warnings.push(cash.length?'Nicht alle EUR-Geldkonten haben einen verfügbaren Kontostand.':'Keine EUR-Geldkonten mit verfügbarem Guthaben verbunden.');
+ else if(stale)warnings.push('Kontostand nicht aktuell: letzter bekannter Stand, bitte aktualisieren.');
+ if(allAccounts.some(a=>financeAccountType(a)==='cash'&&a.currency!=='EUR'))warnings.push('Fremdwährungskonten sind in dieser EUR-Prognose nicht enthalten.');
+ if(pace===null)warnings.push('Für die Verbrauchsprognose fehlen ausreichend vollständige Umsatzdaten.');
+ if(elapsed>1&&!currentCovered)warnings.push('Umsätze des laufenden Monats sind möglicherweise unvollständig.');
+ if(schedule.uncertain.length)warnings.push(schedule.uncertain.length+' Vertrag/Verträge mit unklarem oder überfälligem Zahlungsrhythmus.');
+ if(schedule.rows.some(r=>r.estimated))warnings.push('Enthält geschätzte Vertragsraten und Termine.');
+ if(!schedule.contractKeys.size)warnings.push('Keine Vertragsbuchungen erkannt; weitere Fixkosten können fehlen.');
+ const incomplete=missing||stale||allAccounts.some(a=>financeAccountType(a)==='cash'&&a.currency!=='EUR')||pace===null||elapsed>1&&!currentCovered||schedule.uncertain.length>0||schedule.rows.some(r=>r.estimated)||!schedule.contractKeys.size;
+ let state='unknown',status='Daten prüfen';
+ if(balance!==null){
+  if(free<0||after!==null&&after<0){state='danger';status=incomplete?'Engpass möglich':'Voraussichtlich zu wenig';}
+  else if(incomplete){state='unknown';status='Vorläufig';}
+  else if(budgetOver||after<=Math.max(25,pace*2)){state='warn';status=budgetOver?'Ausgabenlimit gefährdet':'Wird knapp';}
+  else{state='good';status='Im grünen Bereich';}
+ }
+ return {month,first,end,today,remaining,balance,fixed,free,pace,basis,spent,booked,futureVariable,after,daily,rows:schedule.rows,warnings,state,status,limit,projectedExpenses};
+}
+function trendbarometerCard(){
+ const d=monthTrend(),money=n=>n===null?'–':eur(n),negative=n=>n!==null&&n<0?'negative':'',monthLabel=new Date(d.first+'T12:00:00Z').toLocaleDateString('de-DE',{month:'long',year:'numeric',timeZone:'UTC'});
+ const cap=d.balance===null?0:Math.max(0,d.balance),fixedShare=cap?Math.min(100,d.fixed/cap*100):0,variableShare=cap&&d.futureVariable!==null?Math.min(100-fixedShare,d.futureVariable/cap*100):0;
+ const metrics=[['Noch offene Fixkosten',d.fixed],['Nach Fixkosten frei',d.free],['Prognose am Monatsende',d.after],['Max. pro verbleibendem Tag',d.daily]];
+ return `<details class="card dashboard-fold trend-card" data-dashboard-fold="monthTrend"${dashboardOpen.has('monthTrend')?' open':''}><summary><div class="trend-summary"><div class="trend-title"><span><strong>Trendbarometer</strong><small>${esc(monthLabel)} · ${d.remaining} Tag${d.remaining===1?'':'e'} inkl. heute</small></span><span class="trend-status trend-${d.state}"><i></i>${esc(d.status)}</span></div><div class="trend-quick">${metrics.map(([label,value])=>`<div><span>${esc(label)}</span><b class="${negative(value)}">${esc(money(value))}</b></div>`).join('')}</div>${d.balance!==null&&d.balance>0&&d.futureVariable!==null?`<div class="trend-track" aria-hidden="true"><i style="width:${fixedShare}%"></i><i style="width:${variableShare}%"></i></div><div class="trend-legend"><span>Offene Fixkosten</span><span>Weitere Ausgaben (geschätzt)</span><span>Rest</span></div>`:''}</div>${dashboardChevron()}</summary><div class="dashboard-fold-body"><div class="stat-list trend-details"><div><span>Verfügbares EUR-Guthaben</span><b>${esc(money(d.balance))}</b></div><div><span>Noch erwartete Vertragsraten</span><b>${eur(d.fixed)}</b></div><div><span>Variable Ausgaben bisher (netto)</span><b>${eur(d.spent)}</b></div><div><span>Ø variable Ausgaben pro Tag</span><b>${esc(money(d.pace))}</b></div><div><span>Weitere variable Ausgaben bis Monatsende</span><b>${esc(money(d.futureVariable))}</b></div><div><span>Voraussichtlicher Monatsendstand</span><b class="${negative(d.after)}">${esc(money(d.after))}</b></div>${d.limit!==null?`<div><span>Ausgabenprognose / gesetztes Monatslimit</span><b class="${d.projectedExpenses!==null&&d.projectedExpenses>d.limit?'negative':''}">${esc(money(d.projectedExpenses))} / ${eur(d.limit)}</b></div>`:''}</div><h3>Erwartete Zahlungen bis ${datefmt(d.end)}</h3>${d.rows.length?`<div class="stat-list trend-due">${d.rows.map(r=>`<div><span>${esc(r.name)}<small class="sub">${datefmt(r.date)} · ${r.overdue?'noch nicht gebucht / fällig':r.estimated?'geschätzt':'voraussichtlich'}</small></span><b>${eur(r.amount)}</b></div>`).join('')}</div>`:'<p class="notice">Keine weitere Vertragsrate aus den erkannten Zahlungsrhythmen erwartet.</p>'}${d.warnings.length?`<p class="notice trend-notice">${d.warnings.map(esc).join(' · ')}</p>`:''}<p class="sub">Schätzung ab heute für alle einbezogenen Konten in EUR, unabhängig vom gewählten Auswertungszeitraum. Bereits gebuchte Raten werden nicht erneut abgezogen. ${d.basis?'Verbrauchsbasis: '+esc(d.basis)+'. ':''}Künftige Einnahmen, nicht erkannte Zahlungen, ungebuchte Kartenabrechnungen und sonstige Vormerkungen sind nicht sicher vorhersehbar. Das Tageslimit ist ein rechnerisches Maximum ohne zusätzliche Rücklage.</p></div></details>`;
+}
+
 function dashboard(){let tx=selectedTx(true),all=tx,inc=total(tx,1),out=total(tx,-1),p=periodInfo(),months=p.months, con=contracts().filter(g=>!g.r.ended),open=con.filter(missing),data=catTotals(tx),positiveTotal=data.reduce((sum,c)=>sum+Math.max(0,c[1]),0),cum=0,stops=data.map((c,i)=>{if(c[1]<=0)return '';let prev=cum;cum+=c[1]/positiveTotal*100;return `${colors[i%colors.length]} ${prev}% ${cum}%`}).filter(Boolean).join(','), recent=[...tx].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);let val=v=>p.hasData?eur(v):'–',single=p.slices.length===1,displayMonths=single?1:months,label=single?'':' / Monat';const on=id=>dashboardVisible(id),cards=[];
  const tile=(id,label,value,cls,action,attrs)=>{if(on(id))cards.push(dashboardMetric(label,value,cls,action,attrs))};
  tile('income',(single?'Einnahmen':'Ø Einnahmen')+label,val(inc/displayMonths),'positive','drill','data-kind="in"');
@@ -682,7 +762,7 @@ function dashboard(){let tx=selectedTx(true),all=tx,inc=total(tx,1),out=total(tx
  if(contractFolds.length)sections.push(dashboardFold('contractsGroup','Verträge',alerts?alerts+' Frist-Hinweis'+(alerts===1?'':'e'):gs.length?eur(contractSum)+' / Monat (geschätzt)':on('contractOpen')?open.length+' offen':'',dashboardFoldList(contractFolds),{warning:alerts>0}));
  if(on('recent'))sections.push(dashboardFold('recent','Letzte Buchungen',num(tx.length)+' im Zeitraum',`<section class="card table-card"><div class="card-header"><div><h2>Letzte Buchungen</h2><div class="sub">Die fünf neuesten Buchungen im Zeitraum</div></div><button class="linkbtn" data-action="drill" data-kind="all" data-include="yes">Alle Umsätze</button></div>${txTable(recent,false)}</section>`,{flat:true}));
  if(bankFolds.length)sections.push(dashboardFold('bankGroup','Konten & Daten',archiveProblem||bankProblem||dailyProblem||missingCount?'Status prüfen':on('bankStatus')&&bank.status?active+' aktive Konten':on('archive')?archiveLabel:'',dashboardFoldList(bankFolds),{warning:archiveProblem||bankProblem||dailyProblem||missingCount>0}));
- return `<section class="dashboard-compact"><div class="heading dashboard-heading"><h1>Übersicht</h1><div class="row dashboard-actions">${dashboardCollapseControl()}${btn('Übersicht anpassen','dashboard-layout','small soft',cacheInfo.loading||archiveInfo.loading?'disabled':'','settings')}</div></div>${on('availableBalance')?availableBalanceCard():''}${range}${cards.length?`<div class="card dashboard-metric-strip" style="--dashboard-metric-columns:${cards.length}">${cards.join('')}</div>`:''}${caution?`<div class="dashboard-caution" role="status">${esc(caution)}</div>`:''}${sections.length?dashboardFoldList(sections):''}${!count?`<section class="card dashboard-empty"><h2>Deine Übersicht ist leer</h2><p>Wähle die Karten, die du hier anzeigen möchtest. Deine Daten bleiben erhalten.</p>${btn('Elemente auswählen','dashboard-layout','primary','','settings')}</section>`:''}</section>`;
+ return `<section class="dashboard-compact"><div class="heading dashboard-heading"><h1>Übersicht</h1><div class="row dashboard-actions">${dashboardCollapseControl()}${btn('Übersicht anpassen','dashboard-layout','small soft',cacheInfo.loading||archiveInfo.loading?'disabled':'','settings')}</div></div>${on('availableBalance')?availableBalanceCard()+trendbarometerCard():''}${range}${cards.length?`<div class="card dashboard-metric-strip" style="--dashboard-metric-columns:${cards.length}">${cards.join('')}</div>`:''}${caution?`<div class="dashboard-caution" role="status">${esc(caution)}</div>`:''}${sections.length?dashboardFoldList(sections):''}${!count?`<section class="card dashboard-empty"><h2>Deine Übersicht ist leer</h2><p>Wähle die Karten, die du hier anzeigen möchtest. Deine Daten bleiben erhalten.</p>${btn('Elemente auswählen','dashboard-layout','primary','','settings')}</section>`:''}</section>`;
 }
 function dashboardLayoutDialog(){
  const visible=id=>dashboardVisible(id);

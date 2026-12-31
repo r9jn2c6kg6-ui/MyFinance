@@ -235,3 +235,24 @@ button.category-link{width:100%;border:0;border-bottom:1px solid var(--line);bac
 .finance-extracted{max-height:230px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:var(--bg);padding:10px;border-radius:8px}
 @media(max-width:980px){.finance-sections{grid-template-columns:1fr}}
 @media(max-width:720px){.mobile-nav button{width:14.285%;min-width:0;font-size:9px}.mobile-nav button span{white-space:normal;line-height:1.15}}
+
+/* Compact month-end liquidity barometer, with details on demand. */
+.trend-card>summary{grid-template-columns:minmax(0,1fr) 18px;align-items:start;padding:15px 18px}
+.trend-summary{display:grid;gap:12px;min-width:0}
+.trend-title{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.trend-title strong{display:block;font-size:15px}
+.trend-title small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.trend-status{display:inline-flex;align-items:center;gap:6px;border-radius:20px;padding:5px 9px;font-weight:650;font-size:12px;line-height:1.2;background:#edf0ef;color:#53645e}
+.trend-status i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.trend-good{color:#087b6e;background:#e4f5ef}.trend-warn{color:#935b05;background:#fff2d6}.trend-danger{color:#b42336;background:#fce7eb}.trend-unknown{color:#6b6251;background:#f3f0e9}
+.trend-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.trend-quick>div{min-width:0;display:grid;gap:4px;align-content:start}
+.trend-quick>div span{color:var(--muted);font-size:12px;line-height:1.25}
+.trend-quick>div b{font-size:clamp(16px,2.1vw,22px);line-height:1.15;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.trend-track{height:9px;display:flex;overflow:hidden;border-radius:8px;background:#d9eee6}
+.trend-track i:first-child{background:#485e73}.trend-track i:nth-child(2){background:#d69b49}
+.trend-legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:-7px;font-size:10px;color:var(--muted)}
+.trend-legend span:before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;background:#485e73;margin-right:4px}
+.trend-legend span:nth-child(2):before{background:#d69b49}.trend-legend span:nth-child(3):before{background:#d9eee6;border:1px solid #9bbfb0}
+.trend-details small,.trend-due small{display:block}.trend-card h3{margin-top:15px}.trend-notice{margin:12px 0}
+@media(max-width:600px){.trend-card>summary{padding:13px 14px;grid-template-columns:minmax(0,1fr) 16px}.trend-quick{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.trend-quick>div span{font-size:11px}.trend-quick>div b{font-size:16px}.trend-legend{gap:9px;font-size:10px}}
