@@ -256,3 +256,15 @@ button.category-link{width:100%;border:0;border-bottom:1px solid var(--line);bac
 .trend-legend span:nth-child(2):before{background:#d69b49}.trend-legend span:nth-child(3):before{background:#d9eee6;border:1px solid #9bbfb0}
 .trend-details small,.trend-due small{display:block}.trend-card h3{margin-top:15px}.trend-notice{margin:12px 0}
 @media(max-width:600px){.trend-card>summary{padding:13px 14px;grid-template-columns:minmax(0,1fr) 16px}.trend-quick{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.trend-quick>div span{font-size:11px}.trend-quick>div b{font-size:16px}.trend-legend{gap:9px;font-size:10px}}
+
+/* Rolling liquidity details: forecast and actual cash remain distinct. */
+.trend-gap{margin:0;padding:9px 11px;background:#fff0f2;border:1px solid #f1c6ce;border-radius:8px;color:#a42336;font-size:12px;font-weight:650;line-height:1.45}
+.trend-next{font-size:12px;color:var(--muted);line-height:1.4}
+.trend-chart{margin:12px 0 16px;padding:12px 10px 0;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--muted)}
+.trend-chart svg{display:block;width:100%;height:auto;overflow:visible}
+.trend-chart-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;line-height:1.4}
+.trend-chart-legend span{display:inline-flex;align-items:center;gap:5px}
+.trend-chart-legend i{display:inline-block;width:10px;height:3px;background:#286b77;border-radius:2px}
+.trend-chart-credit i{width:7px;height:7px;border-radius:50%;background:#087b6e}
+.trend-chart-negative i{height:8px;background:#fce7eb;border:1px solid #f1c6ce}
+.trend-gaps{margin-bottom:14px}.trend-details{margin-top:12px}
